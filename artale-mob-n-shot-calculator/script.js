@@ -10,7 +10,7 @@ let watkValue, watkHint;
 let jobSelect, weaponGroup, weaponSelect;
 let monsterSelect, skillSelect, skillLevelInput, venomEnabledCheck, venomLevelInput;
 let monsterInfo, skillInfo, venomInfo;
-let buffTakoyaki, buffSnowflake, buffCustomEnabled, buffCustomWatk;
+let buffTakoyaki, buffSnowflake, buffCustomEnabled, buffCustomWatk, buffDragon;
 let buffedRangeValue, buffedWatkRow, buffedWatkValue;
 let wipMessage, implementedArea, venomArea;
 let simCompareEnabled, simModeArea, simModeLevelUp, simModeWatk, levelUpInput, watkSimInput;
@@ -62,6 +62,7 @@ function init() {
   buffSnowflake = document.getElementById('buff-snowflake');
   buffCustomEnabled = document.getElementById('buff-custom-enabled');
   buffCustomWatk = document.getElementById('buff-custom-watk');
+  buffDragon = document.getElementById('buff-dragon');
   buffedRangeValue = document.getElementById('buffed-range-value');
   buffedWatkRow = document.getElementById('buffed-watk-row');
   buffedWatkValue = document.getElementById('buffed-watk-value');
@@ -145,6 +146,11 @@ function init() {
       saveToStorage();
       updateBuffedRange();
     });
+  });
+  // 龍王buff is independent and stacks with the others
+  buffDragon.addEventListener('change', () => {
+    saveToStorage();
+    updateBuffedRange();
   });
 
   // Validate & clamp stat inputs (0–999)
@@ -538,6 +544,7 @@ function getBuffWatk() {
   if (buffTakoyaki.checked) buff += 8;
   if (buffSnowflake.checked) buff += 20;
   if (buffCustomEnabled.checked) buff += num(buffCustomWatk);
+  if (buffDragon.checked) buff += 30;
   return buff;
 }
 
@@ -1060,6 +1067,7 @@ function saveToStorage() {
     buffSnowflake: buffSnowflake.checked,
     buffCustomEnabled: buffCustomEnabled.checked,
     buffCustomWatk: buffCustomWatk.value,
+    buffDragon: buffDragon.checked,
     simCompareEnabled: simCompareEnabled.checked,
     simMode: document.querySelector('input[name="sim-mode"]:checked').value,
     levelUpCount: levelUpInput.value,
@@ -1099,6 +1107,7 @@ function loadFromStorage() {
     if (data.buffSnowflake !== undefined) buffSnowflake.checked = data.buffSnowflake;
     if (data.buffCustomEnabled !== undefined) buffCustomEnabled.checked = data.buffCustomEnabled;
     if (data.buffCustomWatk !== undefined) buffCustomWatk.value = data.buffCustomWatk;
+    if (data.buffDragon !== undefined) buffDragon.checked = data.buffDragon;
     if (data.simCompareEnabled !== undefined) simCompareEnabled.checked = data.simCompareEnabled;
     if (data.simMode === 'watk') simModeWatk.checked = true;
     if (data.levelUpCount !== undefined) levelUpInput.value = data.levelUpCount;

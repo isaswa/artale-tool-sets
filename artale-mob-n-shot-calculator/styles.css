@@ -267,6 +267,15 @@ hr {
   text-align: center;
 }
 
+.buff-divider {
+  border-top: 1px solid var(--panel-border);
+  margin: 10px 0;
+}
+
+.buff-dragon-row input[type="checkbox"] {
+  accent-color: #f57c00;
+}
+
 /* Radio rows */
 .radio-row {
   display: flex;
