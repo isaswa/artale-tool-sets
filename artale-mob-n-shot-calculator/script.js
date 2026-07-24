@@ -8,7 +8,7 @@ let mwEnabled, mwLevel, mwInfo;
 let atkMinInput, atkMaxInput;
 let watkValue, watkHint;
 let jobSelect, weaponGroup, weaponSelect;
-let monsterSelect, skillSelect, skillLevelInput, venomEnabledCheck, venomLevelInput;
+let regionFilter, monsterSelect, skillSelect, skillLevelInput, venomEnabledCheck, venomLevelInput;
 let monsterInfo, skillInfo, venomInfo;
 let buffTakoyaki, buffSnowflake, buffCustomEnabled, buffCustomWatk, buffDragon;
 let buffedRangeValue, buffedWatkRow, buffedWatkValue;
@@ -50,6 +50,7 @@ function init() {
   jobSelect = document.getElementById('job-select');
   weaponGroup = document.getElementById('weapon-group');
   weaponSelect = document.getElementById('weapon-select');
+  regionFilter = document.getElementById('region-filter');
   monsterSelect = document.getElementById('monster-select');
   skillSelect = document.getElementById('skill-select');
   skillLevelInput = document.getElementById('skill-level');
@@ -80,10 +81,15 @@ function init() {
 
   // Populate static dropdowns
   populateJobs();
+  populateRegions();
   populateMonsters();
 
-  // Restore saved inputs (including job)
+  // Restore saved inputs (including job & region)
   loadFromStorage();
+
+  // Re-apply the restored region filter to the monster list,
+  // keeping the restored monster selection if it's still in range
+  applyRegionFilter(monsterSelect.value);
 
   // Populate weapons & skills based on restored job, then restore selections
   const job = getSelectedJob();
@@ -119,6 +125,11 @@ function init() {
   watkSimInput.addEventListener('focus', () => { simModeWatk.checked = true; saveToStorage(); });
   jobSelect.addEventListener('change', onJobChange);
   weaponSelect.addEventListener('change', onWeaponChange);
+  regionFilter.addEventListener('change', () => {
+    applyRegionFilter();
+    updateMonsterInfo();
+    saveToStorage();
+  });
   monsterSelect.addEventListener('change', saveToStorage);
   skillSelect.addEventListener('change', saveToStorage);
   venomEnabledCheck.addEventListener('change', saveToStorage);
@@ -211,10 +222,34 @@ function populateJobs() {
   jobSelect.value = 'shadower';
 }
 
-function populateMonsters() {
+function populateRegions() {
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = '全部地區';
+  regionFilter.appendChild(allOpt);
+  const seen = new Set();
+  monsters.forEach(m => {
+    if (seen.has(m.area)) return;
+    seen.add(m.area);
+    const opt = document.createElement('option');
+    opt.value = m.area;
+    opt.textContent = m.area;
+    regionFilter.appendChild(opt);
+  });
+}
+
+/**
+ * (Re)build the monster dropdown. When areaFilter is a non-empty string,
+ * only monsters from that area are shown; otherwise all monsters are shown.
+ * Option values remain the original `monsters` array indices.
+ */
+function populateMonsters(areaFilter) {
+  monsterSelect.innerHTML = '';
   let currentGroup = null;
   let currentArea = '';
+  let lastValue = null;
   monsters.forEach((m, i) => {
+    if (areaFilter && m.area !== areaFilter) return;
     if (m.area !== currentArea) {
       currentArea = m.area;
       currentGroup = document.createElement('optgroup');
@@ -225,9 +260,23 @@ function populateMonsters() {
     opt.value = i;
     opt.textContent = `${m.name} [Lv.${m.level}]`;
     currentGroup.appendChild(opt);
+    lastValue = i;
   });
-  // Default to highest level mob
-  monsterSelect.value = monsters.length - 1;
+  // Default to the last (highest-index) mob in the current list
+  if (lastValue !== null) monsterSelect.value = lastValue;
+}
+
+/**
+ * Rebuild the monster dropdown according to the current region filter,
+ * preserving `keepValue` (a monster index) as the selection when it's
+ * still present in the filtered list.
+ */
+function applyRegionFilter(keepValue) {
+  populateMonsters(regionFilter.value);
+  if (keepValue !== undefined && keepValue !== '' &&
+      monsterSelect.querySelector(`option[value="${keepValue}"]`)) {
+    monsterSelect.value = keepValue;
+  }
 }
 
 function populateSkills(jobId) {
@@ -1058,6 +1107,7 @@ function saveToStorage() {
     mwEnabled: mwEnabled.checked,
     mwLevel: mwLevel.value,
     atkMax: atkMaxInput.value,
+    region: regionFilter.value,
     monster: monsterSelect.value,
     skill: skillSelect.value,
     skillLevel: skillLevelInput.value,
@@ -1098,6 +1148,10 @@ function loadFromStorage() {
     if (data.mwEnabled !== undefined) mwEnabled.checked = data.mwEnabled;
     if (data.mwLevel !== undefined) mwLevel.value = data.mwLevel;
     if (data.atkMax !== undefined) atkMaxInput.value = data.atkMax;
+    if (data.region !== undefined &&
+        regionFilter.querySelector(`option[value="${data.region}"]`)) {
+      regionFilter.value = data.region;
+    }
     if (data.monster !== undefined) monsterSelect.value = data.monster;
     // skill is restored after populateSkills
     if (data.skillLevel !== undefined) skillLevelInput.value = data.skillLevel;
