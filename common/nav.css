@@ -173,6 +173,17 @@
     opacity: 1;
 }
 
+/* ===== Update log (更新日誌) — pinned above 友站連結 ===== */
+
+.nav-sidebar-log {
+    flex-shrink: 0;
+}
+
+.nav-sidebar-log .nav-sidebar-list {
+    flex: none;
+    padding: 0 0 12px;
+}
+
 /* ===== External links section (友站連結) ===== */
 
 .nav-sidebar-external {

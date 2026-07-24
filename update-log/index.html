@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>更新日誌 | Artale 工具集</title>
+  <link rel="stylesheet" href="../common/header.css">
+  <link rel="stylesheet" href="../common/theme.css">
+  <link rel="stylesheet" href="../common/nav.css">
+  <link rel="stylesheet" href="../common/footer.css">
+  <script>
+    (function() {
+      var keys = ['theme', 'artale_theme', 'nshot-theme'];
+      for (var i = 0; i < keys.length; i++) {
+        if (localStorage.getItem(keys[i]) === 'light') {
+          document.documentElement.classList.add('light-early');
+          break;
+        }
+      }
+    })();
+  </script>
+  <style>
+    html.light-early body { background-color: #f5f5f5; color: #333333; }
+
+    :root {
+      --bg-color: #2a2a2a;
+      --text-color: #ffffff;
+      --container-bg: #353535;
+      --muted-color: #9a9a9a;
+      --border-color: #454545;
+    }
+    body.light-theme {
+      --bg-color: #f5f5f5;
+      --text-color: #333333;
+      --container-bg: #ffffff;
+      --muted-color: #888888;
+      --border-color: #e0e0e0;
+    }
+    body {
+      font-family: 'Microsoft JhengHei', 'Arial', sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+    .changelog {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 40px 24px 64px;
+      box-sizing: border-box;
+    }
+    .log-entry {
+      padding: 0 0 28px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .log-entry:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+    }
+    .log-entry h2 {
+      font-size: 22px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .log-date {
+      font-size: 14px;
+      color: var(--muted-color);
+      margin: 0 0 14px;
+    }
+    .log-entry ul {
+      margin: 0;
+      padding-left: 22px;
+      line-height: 1.9;
+    }
+    .log-entry li {
+      font-size: 15px;
+    }
+    @media (max-width: 500px) {
+      .changelog { padding: 28px 16px 48px; }
+    }
+  </style>
+</head>
+<body data-tool="updatelog" data-tool-title="更新日誌">
+
+  <div class="changelog">
+    <div id="changelog-list"></div>
+  </div>
+
+  <script>
+    // 新的更新請往陣列「最前面」加入（由新到舊顯示）。
+    var CHANGELOG = [
+      {
+        title: '擊殺次數計算機',
+        date: '2026.07.24',
+        changes: [
+          '新增「時間神殿」地區怪物資料',
+          '新增地區篩選功能',
+          '新增怪物等級排序功能（等級由高到低 / 由低到高）'
+        ]
+      }
+    ];
+
+    (function renderChangelog() {
+      var list = document.getElementById('changelog-list');
+      CHANGELOG.forEach(function(entry) {
+        var wrap = document.createElement('div');
+        wrap.className = 'log-entry';
+
+        var h2 = document.createElement('h2');
+        h2.textContent = entry.title;
+        wrap.appendChild(h2);
+
+        var date = document.createElement('p');
+        date.className = 'log-date';
+        date.textContent = entry.date;
+        wrap.appendChild(date);
+
+        var ul = document.createElement('ul');
+        entry.changes.forEach(function(c) {
+          var li = document.createElement('li');
+          li.textContent = c;
+          ul.appendChild(li);
+        });
+        wrap.appendChild(ul);
+
+        list.appendChild(wrap);
+      });
+    })();
+  </script>
+
+  <script src="../common/header.js"></script>
+  <script src="../common/theme.js"></script>
+  <script src="../common/nav.js"></script>
+  <script src="../common/footer.js"></script>
+</body>
+</html>

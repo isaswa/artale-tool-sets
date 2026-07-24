@@ -8,7 +8,7 @@ let mwEnabled, mwLevel, mwInfo;
 let atkMinInput, atkMaxInput;
 let watkValue, watkHint;
 let jobSelect, weaponGroup, weaponSelect;
-let regionFilter, monsterSelect, skillSelect, skillLevelInput, venomEnabledCheck, venomLevelInput;
+let regionFilter, monsterSort, monsterSelect, skillSelect, skillLevelInput, venomEnabledCheck, venomLevelInput;
 let monsterInfo, skillInfo, venomInfo;
 let buffTakoyaki, buffSnowflake, buffCustomEnabled, buffCustomWatk, buffDragon;
 let buffedRangeValue, buffedWatkRow, buffedWatkValue;
@@ -51,6 +51,7 @@ function init() {
   weaponGroup = document.getElementById('weapon-group');
   weaponSelect = document.getElementById('weapon-select');
   regionFilter = document.getElementById('region-filter');
+  monsterSort = document.getElementById('monster-sort');
   monsterSelect = document.getElementById('monster-select');
   skillSelect = document.getElementById('skill-select');
   skillLevelInput = document.getElementById('skill-level');
@@ -127,6 +128,11 @@ function init() {
   weaponSelect.addEventListener('change', onWeaponChange);
   regionFilter.addEventListener('change', () => {
     applyRegionFilter();
+    updateMonsterInfo();
+    saveToStorage();
+  });
+  monsterSort.addEventListener('change', () => {
+    applyRegionFilter(monsterSelect.value);
     updateMonsterInfo();
     saveToStorage();
   });
@@ -240,30 +246,47 @@ function populateRegions() {
 
 /**
  * (Re)build the monster dropdown. When areaFilter is a non-empty string,
- * only monsters from that area are shown; otherwise all monsters are shown.
+ * only monsters from that area are shown; otherwise all monsters are shown,
+ * grouped by region. Within each region group the monsters are sorted by
+ * level according to the sort dropdown (default: high to low).
  * Option values remain the original `monsters` array indices.
  */
 function populateMonsters(areaFilter) {
   monsterSelect.innerHTML = '';
-  let currentGroup = null;
-  let currentArea = '';
-  let lastValue = null;
+  const asc = monsterSort && monsterSort.value === 'asc';
+
+  // Group monster indices by region, preserving each region's first-appearance order
+  const regionOrder = [];
+  const byRegion = new Map();
   monsters.forEach((m, i) => {
     if (areaFilter && m.area !== areaFilter) return;
-    if (m.area !== currentArea) {
-      currentArea = m.area;
-      currentGroup = document.createElement('optgroup');
-      currentGroup.label = currentArea;
-      monsterSelect.appendChild(currentGroup);
+    if (!byRegion.has(m.area)) {
+      byRegion.set(m.area, []);
+      regionOrder.push(m.area);
     }
-    const opt = document.createElement('option');
-    opt.value = i;
-    opt.textContent = `${m.name} [Lv.${m.level}]`;
-    currentGroup.appendChild(opt);
-    lastValue = i;
+    byRegion.get(m.area).push(i);
   });
-  // Default to the last (highest-index) mob in the current list
-  if (lastValue !== null) monsterSelect.value = lastValue;
+
+  let firstValue = null;
+  regionOrder.forEach(area => {
+    const indices = byRegion.get(area).slice().sort((a, b) =>
+      asc ? monsters[a].level - monsters[b].level
+          : monsters[b].level - monsters[a].level);
+    const group = document.createElement('optgroup');
+    group.label = area;
+    monsterSelect.appendChild(group);
+    indices.forEach(i => {
+      const m = monsters[i];
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${m.name} [Lv.${m.level}]`;
+      group.appendChild(opt);
+      if (firstValue === null) firstValue = i;
+    });
+  });
+
+  // Default to the first mob in the current list
+  if (firstValue !== null) monsterSelect.value = firstValue;
 }
 
 /**
@@ -1108,6 +1131,7 @@ function saveToStorage() {
     mwLevel: mwLevel.value,
     atkMax: atkMaxInput.value,
     region: regionFilter.value,
+    monsterSort: monsterSort.value,
     monster: monsterSelect.value,
     skill: skillSelect.value,
     skillLevel: skillLevelInput.value,
@@ -1151,6 +1175,9 @@ function loadFromStorage() {
     if (data.region !== undefined &&
         regionFilter.querySelector(`option[value="${data.region}"]`)) {
       regionFilter.value = data.region;
+    }
+    if (data.monsterSort === 'asc' || data.monsterSort === 'desc') {
+      monsterSort.value = data.monsterSort;
     }
     if (data.monster !== undefined) monsterSelect.value = data.monster;
     // skill is restored after populateSkills
