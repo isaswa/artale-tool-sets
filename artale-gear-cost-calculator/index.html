@@ -27,7 +27,10 @@
   <main class="container">
     <!-- Left / Top: Equipment Grid + Swap Form -->
     <section class="panel" id="equip-panel">
-      <h2>裝備欄</h2>
+      <div class="panel-title-row">
+        <h2>裝備欄</h2>
+        <button id="overview-open-btn" class="btn-small" type="button">一覽模式</button>
+      </div>
 
       <div class="equip-grid" id="equip-grid">
         <!-- Row 1: hat only -->
@@ -266,11 +269,47 @@
     </section>
   </main>
 
+  <!-- Overview modal: full gear sheet -->
+  <div class="modal-overlay" id="overview-modal" style="display:none">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="overview-title">
+      <div class="modal-header">
+        <h3 id="overview-title">裝備一覽</h3>
+        <button class="modal-close" id="overview-close-btn" type="button" title="關閉">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="overview-table-wrap">
+          <table class="overview-table" id="overview-table">
+            <thead>
+              <tr>
+                <th class="ov-col-slot">部位</th>
+                <th class="ov-col-stat" data-stat="str">力量<br><small>STR</small></th>
+                <th class="ov-col-stat" data-stat="dex">敏捷<br><small>DEX</small></th>
+                <th class="ov-col-stat" data-stat="int">智力<br><small>INT</small></th>
+                <th class="ov-col-stat" data-stat="luk">幸運<br><small>LUK</small></th>
+                <th class="ov-col-stat ov-col-atk">攻擊力<br><small>W.Att</small></th>
+                <th class="ov-col-note">備註</th>
+                <th class="ov-col-price">價錢<br><small>(萬)</small></th>
+              </tr>
+            </thead>
+            <tbody id="overview-body"></tbody>
+            <tfoot id="overview-foot"></tfoot>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="overview-status" id="overview-status"></span>
+        <button id="overview-clear-btn" class="btn-secondary" type="button">清空</button>
+        <button id="overview-save-btn" class="btn-primary" type="button">儲存</button>
+      </div>
+    </div>
+  </div>
+
   <script src="../common/header.js"></script>
   <script src="../common/theme.js"></script>
   <script src="../common/nav.js"></script>
   <script src="../common/footer.js"></script>
   <script src="job.js"></script>
   <script src="script.js"></script>
+  <script src="overview.js"></script>
 </body>
 </html>
