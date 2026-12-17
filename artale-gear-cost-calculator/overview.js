@@ -1,13 +1,15 @@
 // ============================================================
 // 一覽模式 (full-screen gear overview sheet)
 // Shares the worn-gear store with the swap form (see script.js:
-// worn, saveWorn, syncPlansFromWorn, normalizeWornRow).
-// 純能力值 / 楓葉祝福 / 套服 are the same settings as the main panel.
+// worn, saveWorn, syncPlansFromWorn, normalizeWornRow, computeEquipTotals).
+// 純能力值 / 楓葉祝福 / 套服 are the same settings as the main panel, and
+// 角色數值 totals are derived from this sheet.
 // ============================================================
 (function () {
   const OV_STATS = ['str', 'dex', 'int', 'luk'];
 
-  // Order: 帽子 上衣(/套服) 下衣 鞋子 手套 武器 盾牌 披風 耳環 眼飾 臉飾 項鍊 肩膀 腰帶 勳章 + 祝福技能
+  // Order: 帽子 上衣(/套服) 下衣 鞋子 手套 武器 盾牌 披風 耳環 眼飾 臉飾 項鍊 肩膀 腰帶 勳章
+  //        + 祝福技能 / 三曜淬鍊 (attack only)
   const OV_ROWS = [
     { id: 'hat',      name: '帽子', icon: '🎩' },
     { id: 'top',      name: '上衣', icon: '👕', overallName: '套服', overallIcon: '👔' },
@@ -24,7 +26,16 @@
     { id: 'shoulder', name: '肩膀', icon: '🦺' },
     { id: 'belt',     name: '腰帶', icon: '⛓️' },
     { id: 'medal',    name: '勳章', icon: '🏅' },
-    { id: 'blessing', name: '祝福技能', icon: '🌟', atkOnly: true },
+    { id: 'blessing', name: '祝福技能', icon: '🌟', atkOnly: true, hint: '帳號祝福技能 (0~10)' },
+    { id: 'refine',   name: '三曜淬鍊', icon: '🔆', atkOnly: true, hint: '0~4' },
+  ];
+
+  // Ring slots exist only as swap plans (not tracked by the sheet)
+  const RING_ROWS = [
+    { id: 'ring1', name: '戒指1', icon: '💍' },
+    { id: 'ring2', name: '戒指2', icon: '💍' },
+    { id: 'ring3', name: '戒指3', icon: '💍' },
+    { id: 'ring4', name: '戒指4', icon: '💍' },
   ];
 
   const BUFFS = { snow: 20, inspire: 8 };
@@ -32,8 +43,10 @@
   const MW_MAX = 30;
 
   let modal, tbody, statusEl, jobHint, mwEnabledEl, mwLevelEl, mwInfoEl;
+  let viewBtn, footerEdit, footerPlan;
   let dirty = false;
   let state = null;
+  let view = 'current'; // 'current' | 'plan'
 
   // ---------- helpers ----------
   function toInt(v) {
@@ -46,16 +59,25 @@
     return isNaN(n) || n < 0 ? 0 : n;
   }
 
-  function priceInWan(row) {
-    return row.priceUnit === 'yi' ? row.price * 10000 : row.price;
-  }
-
   function formatPrice(wan) {
     if (wan >= 10000) return Number((wan / 10000).toFixed(2)) + ' 億';
     return Number(wan.toFixed(2)) + ' 萬';
   }
 
-  // The row key that holds data for a sheet row (上衣 / 套服 are stored separately)
+  function signed(n) {
+    return (n >= 0 ? '+' : '') + n;
+  }
+
+  function planCostInWan(p) {
+    const c = parseFloat(p.cost) || 0;
+    return p.costUnit === 'yi' ? c * 10000 : c;
+  }
+
+  function statMax(id) {
+    return ATK_ONLY_CAPS[id] !== undefined ? ATK_ONLY_CAPS[id] : STAT_MAX;
+  }
+
+  // The worn-store key behind a sheet row (上衣 / 套服 are stored separately)
   function rowKey(id) {
     return id === 'top' && state.overall ? 'overall' : id;
   }
@@ -64,10 +86,20 @@
     return !(id === 'bottom' && state.overall);
   }
 
+  function planFor(key) {
+    const p = plans[key];
+    return p && p.cur && p.tgt ? p : null;
+  }
+
+  // Swap plans that apply with the draft's 套服 setting (rings included)
+  function activePlanIds() {
+    return Object.keys(plans).filter(id => planFor(id) && isWornSlotCounted(id, state.overall));
+  }
+
   // Snapshot the shared stores into an editable draft
   function loadState() {
     const rows = {};
-    WORN_SLOTS.forEach(id => { rows[id] = normalizeWornRow(worn.rows[id]); });
+    WORN_SLOTS.forEach(id => { rows[id] = normalizeWornRow(worn.rows[id], id); });
     return {
       rows,
       overall: !!isOverallMode,
@@ -85,7 +117,7 @@
   function saveState() {
     try {
       worn.rows = {};
-      WORN_SLOTS.forEach(id => { worn.rows[id] = normalizeWornRow(state.rows[id]); });
+      WORN_SLOTS.forEach(id => { worn.rows[id] = normalizeWornRow(state.rows[id], id); });
       worn.buffs = { snow: state.buffs.snow, inspire: state.buffs.inspire };
       saveWorn();
       syncPlansFromWorn();
@@ -102,18 +134,13 @@
         overallCheck.checked = state.overall;
         applyOverallMode();
       }
-      saveStats();
+      refreshFromWorn(); // 角色數值 extras, WATK, grid, ranking
     } catch (e) {
       setStatus('儲存失敗（瀏覽器無法寫入）', 'error');
       return;
     }
 
-    updateStatTotals();
-    updateWATK();
-    updateGridDots();
-    updateRanking();
     refreshSwapForm();
-
     dirty = false;
     const t = new Date();
     setStatus('已儲存 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'), 'saved');
@@ -143,25 +170,64 @@
   }
 
   // ---------- calculations ----------
-  function calcTotals() {
-    const equip = { str: 0, dex: 0, int: 0, luk: 0, watk: 0, price: 0 };
-    OV_ROWS.forEach(r => {
-      if (!isRowActive(r.id)) return;
-      const d = state.rows[rowKey(r.id)];
-      if (!r.atkOnly) {
-        OV_STATS.forEach(k => { equip[k] += d[k]; });
-        equip.price += priceInWan(d);
-      }
-      equip.watk += d.watk;
-    });
-    const pct = state.mwLevel > 0 ? Math.ceil(state.mwLevel / 2) : 0;
+  function addTotals(equip) {
+    const pct = state.mwEnabled && state.mwLevel > 0 ? Math.ceil(state.mwLevel / 2) : 0;
     const mw = {};
-    OV_STATS.forEach(k => { mw[k] = state.mwEnabled ? Math.floor(state.base[k] * pct / 100) : 0; });
+    OV_STATS.forEach(k => { mw[k] = Math.floor(state.base[k] * pct / 100); });
     const buffAtk = Object.keys(BUFFS).reduce((s, id) => s + (state.buffs[id] ? BUFFS[id] : 0), 0);
     const total = {};
     OV_STATS.forEach(k => { total[k] = equip[k] + state.base[k] + mw[k]; });
     total.watk = equip.watk + buffAtk;
-    return { equip, mw, pct, buffAtk, total };
+    return { equip, mw, buffAtk, total };
+  }
+
+  function calcCurrent() {
+    return addTotals(computeEquipTotals(state.rows, state.overall));
+  }
+
+  // After applying every active swap plan to the draft
+  function calcAfter() {
+    const before = calcCurrent();
+    const equip = Object.assign({}, before.equip);
+    let cost = 0;
+    activePlanIds().forEach(id => {
+      const p = plans[id];
+      let cur;
+      if (WORN_SLOTS.includes(id)) {
+        const r = state.rows[id];
+        cur = r.unworn ? { str: 0, dex: 0, int: 0, luk: 0, watk: 0 } : r;
+      } else {
+        cur = effectiveCur(p.cur);
+      }
+      OV_STATS.forEach(k => { equip[k] += (p.tgt[k] || 0) - (cur[k] || 0); });
+      equip.watk += (p.tgt.watk || 0) - (cur.watk || 0);
+      cost += planCostInWan(p);
+    });
+    const after = addTotals(equip);
+    after.cost = cost;
+    return { before, after };
+  }
+
+  // Clean (no-buff) max attack before / after the swaps
+  function calcAtkChange(before, after) {
+    const job = getSelectedJob();
+    const weapon = getSelectedWeapon();
+    if (!job || !weapon) return null;
+    const pick = t => ({
+      main: t[job.main_stat.toLowerCase()] || 0,
+      sec: job.secondary_stat === 'STR+DEX' ? t.str + t.dex : (t[job.secondary_stat.toLowerCase()] || 0),
+    });
+    const b = pick(before.total);
+    const a = pick(after.total);
+    const denom = b.main * weapon.max_multiplier + b.sec;
+    if (denom <= 0) return null;
+    const watk = Math.round(num(atkMaxInput) * 100 / denom);
+    const dWatk = after.equip.watk - before.equip.watk;
+    // Delta uses the derived WATK (same model as the ranking); the shown base is the player's input
+    const delta = calcMaxAtk(a.main, a.sec, weapon.max_multiplier, watk + dWatk)
+      - calcMaxAtk(b.main, b.sec, weapon.max_multiplier, watk);
+    const atkBefore = num(atkMaxInput);
+    return { atkBefore, atkAfter: atkBefore + delta, delta };
   }
 
   // ---------- rendering ----------
@@ -179,7 +245,14 @@
       '</select></div>';
   }
 
-  function renderBody() {
+  function slotHeader(icon, name, extra) {
+    return '<th scope="row" class="ov-col-slot"><span class="ov-slot"><span class="slot-icon">' + icon + '</span>' +
+      '<span class="ov-slot-name">' + name + '</span></span>' + (extra || '') + '</th>';
+  }
+
+  const NA = '<span class="ov-na">—</span>';
+
+  function renderCurrentBody() {
     let html = '';
     OV_ROWS.forEach(r => {
       const key = rowKey(r.id);
@@ -188,23 +261,28 @@
       const inactive = !isRowActive(r.id);
       const name = isTop && state.overall ? r.overallName : r.name;
       const icon = isTop && state.overall ? r.overallIcon : r.icon;
-      const cls = (inactive ? 'ov-row-disabled' : '') + (r.atkOnly ? ' ov-row-blessing' : '');
+      const cls = [
+        inactive ? 'ov-row-disabled' : '',
+        r.atkOnly ? 'ov-row-atkonly' : '',
+        r.id === 'blessing' ? 'ov-row-first-skill' : '',
+        !inactive && planFor(key) ? 'ov-row-plan' : '',
+        !inactive && d.unworn ? 'ov-row-unworn' : '',
+      ].filter(Boolean).join(' ');
 
-      html += '<tr data-row="' + key + '" class="' + cls.trim() + '">';
-      html += '<th scope="row" class="ov-col-slot"><span class="ov-slot"><span class="slot-icon">' + icon + '</span>' +
-        '<span class="ov-slot-name">' + name + '</span></span>';
-      if (isTop) {
-        html += '<label class="checkbox-row ov-overall-toggle"><input type="checkbox" id="ov-overall-check"' +
-          (state.overall ? ' checked' : '') + '><span>套服</span></label>';
-      }
-      html += '</th>';
+      html += '<tr data-row="' + key + '" class="' + cls + '">';
+      html += slotHeader(icon, name, isTop
+        ? '<label class="checkbox-row ov-overall-toggle"><input type="checkbox" id="ov-overall-check"' +
+          (state.overall ? ' checked' : '') + '><span>套服</span></label>'
+        : '');
       OV_STATS.forEach(k => {
-        html += '<td data-stat="' + k + '">' + (r.atkOnly ? '<span class="ov-na">—</span>' : cellInput(k, d[k], { disabled: inactive })) + '</td>';
+        html += '<td data-stat="' + k + '">' + (r.atkOnly ? NA : cellInput(k, d[k], { disabled: inactive })) + '</td>';
       });
       html += '<td>' + cellInput('watk', d.watk, { disabled: inactive }) + '</td>';
       html += '<td class="ov-col-note"><div class="swap-stat-cell"><input type="text" class="ov-note" data-field="note" maxlength="40"' +
-        ' placeholder="' + (r.atkOnly ? '帳號祝福技能' : '') + '"' + (inactive ? ' disabled' : '') + '></div></td>';
-      html += '<td class="ov-col-price">' + (r.atkOnly ? '<span class="ov-na">—</span>' : priceCell(d, inactive)) + '</td>';
+        ' placeholder="' + (r.hint || '') + '"' + (inactive ? ' disabled' : '') + '></div></td>';
+      html += '<td class="ov-col-unworn">' + (r.atkOnly ? '' :
+        '<input type="checkbox" data-field="unworn" title="未穿戴"' + (d.unworn ? ' checked' : '') + (inactive ? ' disabled' : '') + '>') + '</td>';
+      html += '<td class="ov-col-price">' + (r.atkOnly ? NA : priceCell(d, inactive)) + '</td>';
       html += '</tr>';
     });
     tbody.innerHTML = html;
@@ -215,30 +293,125 @@
     });
   }
 
+  function valueCell(v, statKey) {
+    return '<td' + (statKey ? ' data-stat="' + statKey + '"' : '') + '><span class="ov-val">' + v + '</span></td>';
+  }
+
+  function renderPlanBody() {
+    let html = '';
+    const rows = OV_ROWS.slice(0, OV_ROWS.length - 2)
+      .concat(RING_ROWS.filter(r => planFor(r.id) && activePlanIds().includes(r.id)))
+      .concat(OV_ROWS.slice(-2));
+    const notes = [];
+
+    rows.forEach(r => {
+      const key = r.atkOnly || RING_ROWS.includes(r) ? r.id : rowKey(r.id);
+      const isTop = r.id === 'top';
+      const inactive = !isRowActive(r.id);
+      const name = isTop && state.overall ? r.overallName : r.name;
+      const icon = isTop && state.overall ? r.overallIcon : r.icon;
+      const p = !inactive && activePlanIds().includes(key) ? plans[key] : null;
+      const d = p ? p.tgt : (state.rows[key] || {});
+      const unworn = !p && !inactive && state.rows[key] && state.rows[key].unworn;
+      const cls = [
+        inactive ? 'ov-row-disabled' : '',
+        r.id === 'blessing' ? 'ov-row-first-skill' : '',
+        p ? 'ov-row-plan' : '',
+        unworn ? 'ov-row-unworn' : '',
+      ].filter(Boolean).join(' ');
+
+      html += '<tr data-row="' + key + '" class="' + cls + '">' + slotHeader(icon, name);
+      OV_STATS.forEach(k => { html += r.atkOnly ? '<td data-stat="' + k + '">' + NA + '</td>' : valueCell(d[k] || 0, k); });
+      html += valueCell(d.watk || 0);
+      html += '<td class="ov-col-note">' + (p ? '<span class="ov-plan-tag">更換目標</span>' : '<span class="ov-val ov-note-text"></span>') + '</td>';
+      html += '<td class="ov-col-unworn">' + (unworn ? '<span class="ov-na">未穿戴</span>' : '') + '</td>';
+      html += '<td class="ov-col-price">' + (p ? '<span class="ov-val ov-plan-cost">' + formatPrice(planCostInWan(p)) + '</span>' : NA) + '</td>';
+      html += '</tr>';
+      if (!p && state.rows[key]) notes.push([key, state.rows[key].note]);
+    });
+    tbody.innerHTML = html;
+    notes.forEach(([key, note]) => {
+      const el = tbody.querySelector('tr[data-row="' + key + '"] .ov-note-text');
+      if (el) el.textContent = note;
+    });
+  }
+
+  function renderBody() {
+    if (view === 'plan') renderPlanBody();
+    else renderCurrentBody();
+  }
+
   function renderSummaryInputs() {
-    modal.querySelectorAll('[data-base]').forEach(el => { el.value = state.base[el.dataset.base]; });
+    const locked = view === 'plan';
+    modal.querySelectorAll('[data-base]').forEach(el => { el.value = state.base[el.dataset.base]; el.disabled = locked; });
     mwEnabledEl.checked = state.mwEnabled;
+    mwEnabledEl.disabled = locked;
     mwLevelEl.value = state.mwLevel;
-    modal.querySelectorAll('[data-buff]').forEach(el => { el.checked = !!state.buffs[el.dataset.buff]; });
+    mwLevelEl.disabled = locked;
+    modal.querySelectorAll('[data-buff]').forEach(el => { el.checked = !!state.buffs[el.dataset.buff]; el.disabled = locked; });
+  }
+
+  function setOut(key, text) {
+    const el = modal.querySelector('[data-out="' + key + '"]');
+    if (el) el.textContent = text;
   }
 
   function updateOutputs() {
-    const t = calcTotals();
-    const set = (key, text) => {
-      const el = modal.querySelector('[data-out="' + key + '"]');
-      if (el) el.textContent = text;
-    };
-    OV_STATS.forEach(k => {
-      set('equip-' + k, t.equip[k]);
-      set('total-' + k, t.total[k]);
-      set('detail-' + k, '(' + state.base[k] + ' + 裝備 ' + t.equip[k] + ' + 楓祝 ' + t.mw[k] + ')');
-    });
-    set('equip-watk', t.equip.watk);
-    set('equip-price', formatPrice(t.equip.price));
-    set('total-watk', t.total.watk + (t.buffAtk ? ' (含補品 +' + t.buffAtk + ')' : ''));
-    set('total-price', formatPrice(t.equip.price));
+    if (view === 'plan') updatePlanOutputs();
+    else updateCurrentOutputs();
+    updateMwInfo();
+  }
 
-    // Same wording as the main panel's MW info box
+  function updateCurrentOutputs() {
+    const t = calcCurrent();
+    OV_STATS.forEach(k => {
+      setOut('equip-' + k, t.equip[k]);
+      setOut('total-' + k, t.total[k]);
+      setOut('detail-' + k, '(' + state.base[k] + ' + 裝備 ' + t.equip[k] + ' + 楓祝 ' + t.mw[k] + ')');
+    });
+    setOut('equip-watk', t.equip.watk);
+    setOut('equip-price-label', '總造價');
+    setOut('equip-price', formatPrice(t.equip.price));
+    setOut('total-watk', t.total.watk);
+    setOut('total-price-label', '總造價:');
+    setOut('total-price', formatPrice(t.equip.price));
+  }
+
+  function updatePlanOutputs() {
+    const { before, after } = calcAfter();
+    OV_STATS.forEach(k => {
+      setOut('equip-' + k, after.equip[k]);
+      setOut('total-' + k, after.total[k]);
+      setOut('detail-' + k, '(目前 ' + before.total[k] + '，' + signed(after.total[k] - before.total[k]) + ')');
+    });
+    setOut('equip-watk', after.equip.watk);
+    setOut('equip-price-label', '更換成本');
+    setOut('equip-price', formatPrice(after.cost));
+    setOut('total-watk', after.total.watk + ' (' + signed(after.total.watk - before.total.watk) + ')');
+    setOut('total-price-label', '更換成本:');
+    setOut('total-price', formatPrice(after.cost));
+
+    const atk = calcAtkChange(before, after);
+    const atkEl = document.getElementById('ov-plan-atk');
+    const gainEl = document.getElementById('ov-plan-gain');
+    document.getElementById('ov-plan-cost').textContent = formatPrice(after.cost);
+    const perEl = document.getElementById('ov-plan-per');
+    if (!atk) {
+      atkEl.textContent = '請先選擇職業';
+      gainEl.textContent = '-';
+      perEl.textContent = '-';
+      gainEl.className = 'ov-plan-value';
+      return;
+    }
+    atkEl.textContent = atk.atkBefore + ' → ' + atk.atkAfter;
+    const pct = atk.atkBefore > 0 ? (atk.delta / atk.atkBefore * 100).toFixed(2) : '0.00';
+    gainEl.textContent = signed(atk.delta) + ' (' + (atk.delta >= 0 ? '+' : '') + pct + '%)';
+    gainEl.className = 'ov-plan-value ' + (atk.delta > 0 ? 'rank-delta-positive' : atk.delta < 0 ? 'rank-delta-negative' : '');
+    perEl.textContent = atk.delta > 0 ? formatPrice(after.cost / atk.delta) : '---';
+  }
+
+  // Same wording as the main panel's MW info box
+  function updateMwInfo() {
     const pct = Math.ceil((state.mwLevel || MW_MAX) / 2);
     const b = {};
     OV_STATS.forEach(k => { b[k] = Math.floor(state.base[k] * pct / 100); });
@@ -267,27 +440,44 @@
     mark(main, 'stat-main', '1');
   }
 
+  function updateViewChrome() {
+    const isPlan = view === 'plan';
+    const hasPlans = activePlanIds().length > 0;
+    viewBtn.textContent = isPlan ? '返回目前裝備' : '預覽更換後';
+    viewBtn.disabled = !isPlan && !hasPlans;
+    viewBtn.title = hasPlans ? '' : '尚無替換方案（請先在一般模式點選裝備欄新增）';
+    viewBtn.classList.toggle('is-active', isPlan);
+    modal.classList.toggle('is-plan-view', isPlan);
+    document.getElementById('ov-table-title').textContent = isPlan ? '更換後裝備' : '裝備屬性與成本';
+    document.getElementById('ov-summary-title').textContent = isPlan ? '更換後能力值' : '能力值統計';
+    footerEdit.style.display = isPlan ? 'none' : '';
+    footerPlan.style.display = isPlan ? '' : 'none';
+  }
+
   function renderAll() {
     renderBody();
     renderSummaryInputs();
     applyJobHighlight();
+    updateViewChrome();
     updateOutputs();
   }
 
   // ---------- events ----------
   function onInput(e) {
     const el = e.target;
-    if (!(el instanceof HTMLInputElement)) return;
+    if (!(el instanceof HTMLInputElement) || view !== 'current') return;
 
     const tr = el.closest('tr[data-row]');
-    if (tr && el.dataset.field) {
-      const row = state.rows[tr.dataset.row];
+    if (tr && el.dataset.field && el.type === 'text') {
+      const key = tr.dataset.row;
+      const row = state.rows[key];
       const f = el.dataset.field;
       if (f === 'note') row.note = el.value;
       else if (f === 'price') row.price = toPrice(el.value);
       else {
-        validateStatInput(el, STAT_MAX);
-        row[f] = Math.min(STAT_MAX, toInt(el.value));
+        const max = f === 'watk' ? statMax(key) : STAT_MAX;
+        validateStatInput(el, max);
+        row[f] = Math.min(max, toInt(el.value));
       }
     } else if (el.dataset.base) {
       validateStatInput(el, STAT_MAX);
@@ -304,7 +494,7 @@
   // Normalize what's displayed once the user leaves a field
   function onBlur(e) {
     const el = e.target;
-    if (!(el instanceof HTMLInputElement)) return;
+    if (!(el instanceof HTMLInputElement) || el.type !== 'text' && el !== mwLevelEl) return;
     const tr = el.closest('tr[data-row]');
     if (tr && el.dataset.field && el.dataset.field !== 'note') {
       el.value = state.rows[tr.dataset.row][el.dataset.field];
@@ -318,13 +508,18 @@
 
   function onChange(e) {
     const el = e.target;
+    if (view !== 'current') return;
     const tr = el.closest('tr[data-row]');
     if (el.id === 'ov-overall-check') {
       state.overall = el.checked;
       renderBody();
       applyJobHighlight();
+      updateViewChrome();
     } else if (tr && el.dataset.field === 'priceUnit') {
       state.rows[tr.dataset.row].priceUnit = el.value === 'yi' ? 'yi' : 'wan';
+    } else if (tr && el.dataset.field === 'unworn') {
+      state.rows[tr.dataset.row].unworn = el.checked;
+      tr.classList.toggle('ov-row-unworn', el.checked);
     } else if (el === mwEnabledEl) {
       state.mwEnabled = el.checked;
     } else if (el.dataset && el.dataset.buff) {
@@ -336,8 +531,15 @@
     updateOutputs();
   }
 
+  function toggleView() {
+    view = view === 'plan' ? 'current' : 'plan';
+    renderAll();
+    modal.querySelector('.ov-modal-body').scrollTop = 0;
+  }
+
   function openModal() {
     state = loadState();
+    view = 'current';
     dirty = false;
     setStatus('', '');
     renderAll();
@@ -355,7 +557,7 @@
 
   function clearRows() {
     if (!confirm('確定要清空所有裝備欄位嗎？（純能力值與楓祝設定會保留）')) return;
-    WORN_SLOTS.forEach(id => { state.rows[id] = normalizeWornRow(null); });
+    WORN_SLOTS.forEach(id => { state.rows[id] = normalizeWornRow(null, id); });
     state.buffs = { snow: false, inspire: false };
     markDirty();
     renderAll();
@@ -369,11 +571,16 @@
     mwEnabledEl = document.getElementById('ov-mw-enabled');
     mwLevelEl = document.getElementById('ov-mw-level');
     mwInfoEl = document.getElementById('ov-mw-info');
+    viewBtn = document.getElementById('overview-view-btn');
+    footerEdit = document.getElementById('overview-footer-edit');
+    footerPlan = document.getElementById('overview-footer-plan');
 
     document.getElementById('overview-open-btn').addEventListener('click', openModal);
+    document.getElementById('stats-edit-btn').addEventListener('click', openModal);
     document.getElementById('overview-close-btn').addEventListener('click', closeModal);
     document.getElementById('overview-save-btn').addEventListener('click', saveState);
     document.getElementById('overview-clear-btn').addEventListener('click', clearRows);
+    viewBtn.addEventListener('click', toggleView);
 
     modal.addEventListener('input', onInput);
     modal.addEventListener('change', onChange);

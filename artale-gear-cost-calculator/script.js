@@ -34,7 +34,10 @@ const STAT_KEYS = ['str', 'dex', 'int', 'luk'];
 const WORN_KEY = 'gear-cost-overview';
 // Slots tracked by the overview sheet (rings are not part of it)
 const WORN_SLOTS = ['hat', 'top', 'overall', 'bottom', 'shoe', 'glove', 'weapon', 'shield', 'cape',
-  'earring', 'eye', 'face', 'pendant', 'shoulder', 'belt', 'medal', 'blessing'];
+  'earring', 'eye', 'face', 'pendant', 'shoulder', 'belt', 'medal', 'blessing', 'refine'];
+
+// Attack-only rows (account skills) and their allowed WATK range
+const ATK_ONLY_CAPS = { blessing: 10, refine: 4 };
 
 let worn = { rows: {}, buffs: { snow: false, inspire: false } };
 
@@ -43,16 +46,61 @@ function toNonNegInt(v) {
   return isNaN(n) || n < 0 ? 0 : n;
 }
 
-function normalizeWornRow(s) {
+function normalizeWornRow(s, slotId) {
   s = s || {};
   const p = parseFloat(s.price);
-  return {
+  const cap = slotId ? ATK_ONLY_CAPS[slotId] : undefined;
+  const row = {
     str: toNonNegInt(s.str), dex: toNonNegInt(s.dex), int: toNonNegInt(s.int), luk: toNonNegInt(s.luk),
     watk: toNonNegInt(s.watk),
     note: typeof s.note === 'string' ? s.note : '',
     price: isNaN(p) || p < 0 ? 0 : p,
     priceUnit: s.priceUnit === 'yi' ? 'yi' : 'wan',
+    unworn: !!s.unworn,
   };
+  if (cap !== undefined) {
+    STAT_KEYS.forEach(k => { row[k] = 0; });
+    row.watk = Math.min(cap, row.watk);
+    row.price = 0;
+    row.unworn = false;
+  }
+  return row;
+}
+
+// Which worn rows count toward the character right now
+function isWornSlotCounted(id, overall) {
+  if (overall && (id === 'top' || id === 'bottom')) return false;
+  if (!overall && id === 'overall') return false;
+  return true;
+}
+
+// Sum of all worn (and not marked 未穿戴) gear
+function computeEquipTotals(rows, overall) {
+  const t = { str: 0, dex: 0, int: 0, luk: 0, watk: 0, price: 0 };
+  WORN_SLOTS.forEach(id => {
+    const r = rows[id];
+    if (!r || r.unworn || !isWornSlotCounted(id, overall)) return;
+    STAT_KEYS.forEach(k => { t[k] += r[k]; });
+    t.watk += r.watk;
+    t.price += r.priceUnit === 'yi' ? r.price * 10000 : r.price;
+  });
+  return t;
+}
+
+// 角色數值 extras = worn gear + 楓葉祝福 (base stats are edited in 一覽模式)
+function syncStatsFromWorn() {
+  const equip = computeEquipTotals(worn.rows, isOverallMode);
+  const mw = calcMWBonus(getBaseStats(), calcMWPercent());
+  strExtra.value = equip.str + mw.STR;
+  dexExtra.value = equip.dex + mw.DEX;
+  intExtra.value = equip.int + mw.INT;
+  lukExtra.value = equip.luk + mw.LUK;
+}
+
+// A swap plan's「目前裝備」as it counts in calculations (未穿戴 → nothing)
+function effectiveCur(cur) {
+  if (!cur || cur.unworn) return { str: 0, dex: 0, int: 0, luk: 0, watk: 0, matk: 0 };
+  return cur;
 }
 
 function loadWorn() {
@@ -62,12 +110,12 @@ function loadWorn() {
   WORN_SLOTS.forEach(id => {
     const s = saved && saved.rows && saved.rows[id];
     if (s) {
-      worn.rows[id] = normalizeWornRow(s);
+      worn.rows[id] = normalizeWornRow(s, id);
     } else if (plans[id] && plans[id].cur) {
       // Seed from an existing swap plan's「目前裝備」
       worn.rows[id] = curToWornRow(plans[id].cur, null);
     } else {
-      worn.rows[id] = normalizeWornRow(null);
+      worn.rows[id] = normalizeWornRow(null, id);
     }
   });
   if (saved && saved.buffs) {
@@ -89,6 +137,7 @@ function curToWornRow(cur, prevRow) {
   const row = normalizeWornRow(prevRow);
   STAT_KEYS.forEach(k => { row[k] = toNonNegInt(cur[k]); });
   row.watk = toNonNegInt(cur.watk);
+  row.unworn = !!cur.unworn;
   return row;
 }
 
@@ -101,6 +150,7 @@ function wornRowToCur(row, prevCur) {
     str: row.str, dex: row.dex, int: row.int, luk: row.luk,
     watk: row.watk,
     matk: prevCur ? toNonNegInt(prevCur.matk) : 0,
+    unworn: !!row.unworn,
   };
 }
 
@@ -130,6 +180,7 @@ let swapConfirmBtn, swapDeleteBtn;
 // Swap stat inputs { cur: { str, dex, int, luk, all, watk, matk }, tgt: { ... } }
 let swapInputs = {};
 let curAllstatCheck, tgtAllstatCheck;
+let curUnwornCheck, curSection;
 let curStatRow, curAllstatRow, tgtStatRow, tgtAllstatRow;
 
 // Lock secondary
@@ -247,6 +298,8 @@ function init() {
     }
   };
   curAllstatCheck = document.getElementById('cur-allstat-check');
+  curUnwornCheck = document.getElementById('cur-unworn-check');
+  curSection = document.getElementById('cur-section');
   tgtAllstatCheck = document.getElementById('tgt-allstat-check');
   curStatRow = document.getElementById('cur-stat-row');
   curAllstatRow = document.getElementById('cur-allstat-row');
@@ -282,6 +335,9 @@ function init() {
   populateWeapons(job);
   if (savedStats.weapon) weaponSelect.value = savedStats.weapon;
 
+  // 角色數值 come from the worn gear sheet
+  syncStatsFromWorn();
+
   // Update displays
   updateJobUI();
   updateLockSecUI();
@@ -315,12 +371,8 @@ function init() {
   });
 
   // MW
-  mwEnabled.addEventListener('change', () => {
-    saveStats(); updateStatTotals(); updateWATK(); updateRanking();
-  });
-  mwLevel.addEventListener('input', () => {
-    saveStats(); updateStatTotals(); updateWATK(); updateRanking();
-  });
+  mwEnabled.addEventListener('change', refreshFromWorn);
+  mwLevel.addEventListener('input', refreshFromWorn);
 
   // Lock secondary
   lockSecCheck.addEventListener('change', () => { saveStats(); updateRanking(); });
@@ -354,6 +406,7 @@ function init() {
   });
 
   // All-stat toggles
+  curUnwornCheck.addEventListener('change', applyCurUnwornUI);
   curAllstatCheck.addEventListener('change', () => {
     curStatRow.style.display = curAllstatCheck.checked ? 'none' : '';
     curAllstatRow.style.display = curAllstatCheck.checked ? '' : 'none';
@@ -367,7 +420,10 @@ function init() {
   overallCheck.addEventListener('change', () => {
     isOverallMode = overallCheck.checked;
     applyOverallMode();
+    syncStatsFromWorn();
     saveStats();
+    updateStatTotals();
+    updateWATK();
     updateGridDots();
     updateRanking();
     if (activeSlotId === 'top' || activeSlotId === 'overall' || activeSlotId === 'bottom') {
@@ -713,6 +769,8 @@ function resetForm() {
   });
   curAllstatCheck.checked = false;
   tgtAllstatCheck.checked = false;
+  curUnwornCheck.checked = false;
+  applyCurUnwornUI();
   curStatRow.style.display = '';
   curAllstatRow.style.display = 'none';
   tgtStatRow.style.display = '';
@@ -739,6 +797,10 @@ function loadSideToForm(prefix, d) {
   }
   swapInputs[prefix].watk.value = d.watk || 0;
   swapInputs[prefix].matk.value = d.matk || 0;
+  if (prefix === 'cur') {
+    curUnwornCheck.checked = !!d.unworn;
+    applyCurUnwornUI();
+  }
 }
 
 function loadCurToForm(cur) {
@@ -764,6 +826,7 @@ function readFormData(prefix) {
     STAT_KEYS.forEach(stat => { data[stat] = intVal(swapInputs[prefix][stat]); });
     data.all = 0;
   }
+  if (prefix === 'cur') data.unworn = curUnwornCheck.checked;
   return data;
 }
 
@@ -785,6 +848,10 @@ function onSwapConfirm() {
   if (WORN_SLOTS.includes(activeSlotId)) {
     worn.rows[activeSlotId] = curToWornRow(cur, worn.rows[activeSlotId]);
     saveWorn();
+    syncStatsFromWorn();
+    saveStats();
+    updateStatTotals();
+    updateWATK();
   }
   updateGridDots();
   updateRanking();
@@ -801,11 +868,35 @@ function onSwapDelete() {
   swapDeleteBtn.style.display = 'none';
 }
 
+// Recompute 角色數值 from the worn gear and refresh everything that depends on it
+function refreshFromWorn() {
+  syncStatsFromWorn();
+  saveStats();
+  updateStatTotals();
+  updateWATK();
+  updateGridDots();
+  updateRanking();
+}
+
+//「未穿戴」in the swap form: grey out and lock the current-gear inputs
+function applyCurUnwornUI() {
+  const unworn = curUnwornCheck.checked;
+  curSection.classList.toggle('is-unworn', unworn);
+  Object.keys(swapInputs.cur).forEach(k => { swapInputs.cur[k].disabled = unworn; });
+  curAllstatCheck.disabled = unworn;
+}
+
+function isSlotUnworn(slotId) {
+  if (WORN_SLOTS.includes(slotId)) return !!(worn.rows[slotId] && worn.rows[slotId].unworn);
+  return !!(plans[slotId] && plans[slotId].cur && plans[slotId].cur.unworn);
+}
+
 function updateGridDots() {
   document.querySelectorAll('.equip-slot').forEach(el => {
     const slotId = el.dataset.slot;
     const hasPlan = !!plans[slotId];
     el.classList.toggle('has-plan', hasPlan);
+    el.classList.toggle('slot-unworn', isSlotUnworn(slotId));
     let dot = el.querySelector('.plan-dot');
     if (hasPlan && !dot) {
       dot = document.createElement('span');
@@ -880,7 +971,7 @@ function updateRanking() {
   }).map(slotId => {
     const p = plans[slotId];
     const slotMeta = SLOTS.find(s => s.id === slotId);
-    const cur = p.cur;
+    const cur = effectiveCur(p.cur);
     const tgt = p.tgt;
 
     // Stat deltas per stat

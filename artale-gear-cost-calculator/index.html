@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="../common/theme.css">
   <link rel="stylesheet" href="../common/nav.css">
   <link rel="stylesheet" href="../common/footer.css">
-  <link rel="stylesheet" href="styles.css?v=20261217">
+  <link rel="stylesheet" href="styles.css?v=20261217b">
   <script>
     (function() {
       var keys = ['theme', 'artale_theme', 'nshot-theme'];
@@ -119,13 +119,19 @@
             </label>
           </div>
 
-          <div class="swap-section">
+          <div class="swap-section" id="cur-section">
             <div class="swap-section-top">
               <span class="swap-section-header">目前裝備</span>
-              <label class="checkbox-row swap-allstat-toggle">
-                <input type="checkbox" id="cur-allstat-check">
-                <span>全屬性</span>
-              </label>
+              <div class="swap-section-toggles">
+                <label class="checkbox-row swap-allstat-toggle">
+                  <input type="checkbox" id="cur-unworn-check">
+                  <span>未穿戴</span>
+                </label>
+                <label class="checkbox-row swap-allstat-toggle">
+                  <input type="checkbox" id="cur-allstat-check">
+                  <span>全屬性</span>
+                </label>
+              </div>
             </div>
             <div class="swap-stat-inline" id="cur-stat-row">
               <div class="swap-stat-cell" id="cur-str-cell"><label>STR</label><input type="text" id="cur-str" value="0" inputmode="numeric"></div>
@@ -200,22 +206,27 @@
       <div class="stat-row">
         <label class="stat-label str">力量 STR</label>
         <span class="stat-total" id="str-total">4</span>
-        <span class="stat-breakdown">(<input type="text" id="str-base" value="4" inputmode="numeric" class="stat-part-input"> + <input type="text" id="str-extra" value="0" inputmode="numeric" class="stat-part-input">)</span>
+        <span class="stat-breakdown">(<input type="text" id="str-base" value="4" class="stat-part-input" readonly tabindex="-1"> + <input type="text" id="str-extra" value="0" class="stat-part-input" readonly tabindex="-1">)</span>
       </div>
       <div class="stat-row">
         <label class="stat-label dex">敏捷 DEX</label>
         <span class="stat-total" id="dex-total">25</span>
-        <span class="stat-breakdown">(<input type="text" id="dex-base" value="25" inputmode="numeric" class="stat-part-input"> + <input type="text" id="dex-extra" value="0" inputmode="numeric" class="stat-part-input">)</span>
+        <span class="stat-breakdown">(<input type="text" id="dex-base" value="25" class="stat-part-input" readonly tabindex="-1"> + <input type="text" id="dex-extra" value="0" class="stat-part-input" readonly tabindex="-1">)</span>
       </div>
       <div class="stat-row">
         <label class="stat-label int">智力 INT</label>
         <span class="stat-total" id="int-total">4</span>
-        <span class="stat-breakdown">(<input type="text" id="int-base" value="4" inputmode="numeric" class="stat-part-input"> + <input type="text" id="int-extra" value="0" inputmode="numeric" class="stat-part-input">)</span>
+        <span class="stat-breakdown">(<input type="text" id="int-base" value="4" class="stat-part-input" readonly tabindex="-1"> + <input type="text" id="int-extra" value="0" class="stat-part-input" readonly tabindex="-1">)</span>
       </div>
       <div class="stat-row">
         <label class="stat-label luk">幸運 LUK</label>
         <span class="stat-total" id="luk-total">300</span>
-        <span class="stat-breakdown">(<input type="text" id="luk-base" value="300" inputmode="numeric" class="stat-part-input"> + <input type="text" id="luk-extra" value="0" inputmode="numeric" class="stat-part-input">)</span>
+        <span class="stat-breakdown">(<input type="text" id="luk-base" value="300" class="stat-part-input" readonly tabindex="-1"> + <input type="text" id="luk-extra" value="0" class="stat-part-input" readonly tabindex="-1">)</span>
+      </div>
+
+      <div class="stat-source-hint">
+        <span class="hint">(純能力值 + 裝備與楓祝) — 由「一覽模式」自動計算</span>
+        <button type="button" class="btn-outline btn-outline-sm" id="stats-edit-btn">編輯</button>
       </div>
 
       <label class="checkbox-row" style="margin-top:4px">
@@ -274,6 +285,7 @@
     <div class="ov-modal-header">
       <h2 id="overview-title">裝備一覽</h2>
       <span class="hint" id="overview-job-hint"></span>
+      <button class="btn-outline ov-view-toggle" id="overview-view-btn" type="button">預覽更換後</button>
       <button class="ov-modal-close" id="overview-close-btn" type="button" aria-label="關閉" title="關閉">&times;</button>
     </div>
 
@@ -281,7 +293,7 @@
       <div class="ov-layout">
         <!-- Equipment table -->
         <section class="panel ov-table-panel">
-          <h2>裝備屬性與成本</h2>
+          <h2 id="ov-table-title">裝備屬性與成本</h2>
           <div class="ov-table-wrap">
             <table class="ov-table" id="overview-table">
               <thead>
@@ -293,6 +305,7 @@
                   <th class="ov-col-stat" data-stat="luk">LUK</th>
                   <th class="ov-col-stat">物攻</th>
                   <th class="ov-col-note">備註</th>
+                  <th class="ov-col-unworn">未穿戴</th>
                   <th class="ov-col-price">價錢</th>
                 </tr>
               </thead>
@@ -305,7 +318,7 @@
                   <td data-stat="int" data-out="equip-int">0</td>
                   <td data-stat="luk" data-out="equip-luk">0</td>
                   <td data-out="equip-watk">0</td>
-                  <td class="ov-sum-label">總造價</td>
+                  <td class="ov-sum-label" colspan="2" data-out="equip-price-label">總造價</td>
                   <td class="ov-sum-price" data-out="equip-price">0 萬</td>
                 </tr>
               </tfoot>
@@ -315,7 +328,7 @@
 
         <!-- Summary -->
         <section class="panel ov-summary-panel">
-          <h2>能力值統計</h2>
+          <h2 id="ov-summary-title">能力值統計</h2>
 
           <div class="swap-section">
             <div class="swap-section-top">
@@ -367,11 +380,11 @@
 
           <div class="info-box" style="margin-top:12px;margin-bottom:0">
             <div class="info-row">
-              <span class="info-label">總物攻 (WATK):</span>
+              <span class="info-label">總物攻 (WATK，含補品):</span>
               <span class="info-value" data-out="total-watk">0</span>
             </div>
             <div class="info-row">
-              <span class="info-label">總造價:</span>
+              <span class="info-label" data-out="total-price-label">總造價:</span>
               <span class="info-value" data-out="total-price">0 萬</span>
             </div>
           </div>
@@ -379,10 +392,28 @@
       </div>
     </div>
 
-    <div class="ov-modal-footer">
+    <div class="ov-modal-footer" id="overview-footer-edit">
       <span class="ov-status" id="overview-status"></span>
       <button id="overview-clear-btn" class="btn-danger" type="button">清空裝備</button>
       <button id="overview-save-btn" class="btn-primary" type="button">儲存</button>
+    </div>
+    <div class="ov-modal-footer ov-plan-footer" id="overview-footer-plan" style="display:none">
+      <div class="ov-plan-metric">
+        <span class="ov-plan-label">表攻 (乾淨)</span>
+        <span class="ov-plan-value" id="ov-plan-atk">-</span>
+      </div>
+      <div class="ov-plan-metric">
+        <span class="ov-plan-label">提升</span>
+        <span class="ov-plan-value" id="ov-plan-gain">-</span>
+      </div>
+      <div class="ov-plan-metric">
+        <span class="ov-plan-label">更換成本</span>
+        <span class="ov-plan-value" id="ov-plan-cost">-</span>
+      </div>
+      <div class="ov-plan-metric">
+        <span class="ov-plan-label">每 1 表攻</span>
+        <span class="ov-plan-value" id="ov-plan-per">-</span>
+      </div>
     </div>
   </div>
 
@@ -391,7 +422,7 @@
   <script src="../common/nav.js"></script>
   <script src="../common/footer.js"></script>
   <script src="job.js"></script>
-  <script src="script.js?v=20261217"></script>
-  <script src="overview.js?v=20261217"></script>
+  <script src="script.js?v=20261217b"></script>
+  <script src="overview.js?v=20261217b"></script>
 </body>
 </html>

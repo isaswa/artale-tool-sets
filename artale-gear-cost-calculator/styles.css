@@ -30,6 +30,7 @@
   --rank-row-hover: #454545;
   --stat-main-color: #f0c040;
   --stat-sec-color: #70b0e0;
+  --slot-unworn-bg: rgba(128, 128, 128, 0.22);
 }
 
 body.light-theme {
@@ -58,6 +59,7 @@ body.light-theme {
   --rank-row-hover: #e8eef4;
   --stat-main-color: #c8960a;
   --stat-sec-color: #3a7fc0;
+  --slot-unworn-bg: rgba(120, 120, 120, 0.16);
 }
 
 body {
@@ -795,6 +797,70 @@ hr {
   border-color: var(--accent);
 }
 
+.btn-outline:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  border-color: var(--input-border);
+}
+
+.btn-outline.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn-outline-sm {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* 角色數值: read-only, derived from 一覽模式 */
+.stat-part-input[readonly] {
+  background: var(--info-bg);
+  border-color: transparent;
+  cursor: default;
+}
+
+.stat-part-input[readonly]:focus {
+  border-color: transparent;
+}
+
+.stat-source-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+
+/* Swap form: 未穿戴 */
+.swap-section-toggles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#cur-section.is-unworn .swap-stat-inline,
+#cur-section.is-unworn .swap-atk-inline {
+  opacity: 0.4;
+}
+
+#cur-section.is-unworn {
+  background: var(--slot-unworn-bg);
+}
+
+/* Grid: 未穿戴 */
+.equip-slot.slot-unworn {
+  background: var(--slot-unworn-bg);
+  border-style: dashed;
+}
+
+.equip-slot.slot-unworn .slot-icon,
+.equip-slot.slot-unworn .slot-label {
+  opacity: 0.4;
+}
+
 /* ===================== Overview (full-screen modal) ===================== */
 html.ov-modal-open {
   overflow: hidden;
@@ -994,12 +1060,115 @@ html.ov-modal-open {
   opacity: 0.5;
 }
 
+.ov-col-unworn { width: 56px; }
+
+.ov-col-unworn input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* Rows with a registered swap plan */
+.ov-table tr.ov-row-plan > th,
+.ov-table tr.ov-row-plan > td {
+  background: rgba(90, 154, 90, 0.15);
+}
+
+body.light-theme .ov-table tr.ov-row-plan > th,
+body.light-theme .ov-table tr.ov-row-plan > td {
+  background: rgba(76, 175, 80, 0.1);
+}
+
+.ov-table tr.ov-row-plan > th {
+  box-shadow: inset 3px 0 0 var(--slot-has-plan);
+}
+
+/* Rows marked 未穿戴 */
+.ov-table tr.ov-row-unworn > th,
+.ov-table tr.ov-row-unworn > td {
+  background: var(--slot-unworn-bg);
+}
+
+.ov-table tr.ov-row-unworn .ov-slot,
+.ov-table tr.ov-row-unworn .swap-stat-cell,
+.ov-table tr.ov-row-unworn .ov-price,
+.ov-table tr.ov-row-unworn .ov-val {
+  opacity: 0.45;
+}
+
+/* Plan (preview) view */
+.ov-val {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-row-plan .ov-val {
+  color: var(--slot-has-plan);
+}
+
+.ov-note-text {
+  font-weight: normal;
+  color: var(--text-muted);
+  font-size: 13px;
+  display: block;
+  text-align: left;
+  padding-left: 6px;
+}
+
+.ov-plan-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--slot-has-plan);
+  border-radius: 4px;
+  padding: 1px 8px;
+}
+
+.ov-plan-footer {
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  justify-content: center;
+}
+
+.ov-plan-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.ov-plan-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ov-plan-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: var(--accent);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-view-toggle {
+  margin-left: auto;
+}
+
+.ov-view-toggle + .ov-modal-close {
+  margin-left: 0;
+}
+
 .ov-row-disabled th {
   opacity: 0.3;
 }
 
-.ov-row-blessing th,
-.ov-row-blessing td {
+.ov-row-first-skill th,
+.ov-row-first-skill td {
   border-top: 2px solid var(--panel-border);
 }
 
