@@ -1328,6 +1328,7 @@ function saveToLocalStorage() {
     };
 
     localStorage.setItem('artaleCalcData', JSON.stringify(formData));
+    if (typeof syncActiveProfile === 'function') syncActiveProfile();
 }
 
 // Load form values from localStorage
@@ -1569,6 +1570,7 @@ function saveTodayExpLock() {
     } else {
         localStorage.removeItem('artaleExpLock');
     }
+    if (typeof syncActiveProfile === 'function') syncActiveProfile();
 }
 
 function loadTodayExpLock() {
@@ -1925,6 +1927,7 @@ function loadHistory() {
 // Save history to localStorage
 function saveHistory() {
     localStorage.setItem('artaleExpHistory', JSON.stringify(levelHistory));
+    if (typeof syncActiveProfile === 'function') syncActiveProfile();
 }
 
 // Calculate total EXP from level and current exp

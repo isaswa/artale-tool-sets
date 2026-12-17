@@ -37,6 +37,21 @@
         <div class="calc-quad calc-quad-tl">
             <h3 class="calc-section-title">基本資料</h3>
             <form id="calcForm" class="calc-form">
+                <!-- Multi-character profile selector -->
+                <button type="button" id="profileBtn" class="btn-profile" aria-haspopup="dialog" title="多角色追蹤">
+                    <svg class="profile-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <span class="profile-btn-label">角色</span>
+                    <span id="profileActiveName" class="profile-active-name">未建立角色</span>
+                    <svg class="profile-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+
                 <!-- Current Level and EXP in one line with record button -->
                 <div class="current-status-group">
                     <div class="form-group-inline">
@@ -97,6 +112,26 @@
 
                 <button type="submit" class="btn-calculate">計算</button>
             </form>
+
+            <!-- Profile Modal (多角色追蹤) -->
+            <div id="profileModal" class="manage-modal profile-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+                <div class="manage-modal-content">
+                    <div class="manage-modal-header">
+                        <h4 id="profileModalTitle">多角色追蹤</h4>
+                        <button id="closeProfileModal" class="close-manage-modal" aria-label="關閉">&times;</button>
+                    </div>
+                    <div class="manage-modal-toolbar profile-toolbar">
+                        <div class="profile-add-row">
+                            <input type="text" id="profileNameInput" class="profile-name-input" maxlength="20" placeholder="新角色名稱">
+                            <button type="button" id="addProfileBtn" class="btn-add-profile">新增角色</button>
+                        </div>
+                        <p id="profileHint" class="profile-hint"></p>
+                    </div>
+                    <div class="manage-modal-body">
+                        <div id="profileList" class="manage-record-list"></div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Top-Right: Results -->
@@ -507,5 +542,6 @@
     <script src="../common/footer.js"></script>
     <script src="const.js"></script>
     <script src="script.js"></script>
+    <script src="profiles.js"></script>
 </body>
 </html>
