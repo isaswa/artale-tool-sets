@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="../common/theme.css">
   <link rel="stylesheet" href="../common/nav.css">
   <link rel="stylesheet" href="../common/footer.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261217">
   <script>
     (function() {
       var keys = ['theme', 'artale_theme', 'nshot-theme'];
@@ -29,7 +29,7 @@
     <section class="panel" id="equip-panel">
       <div class="panel-title-row">
         <h2>裝備欄</h2>
-        <button id="overview-open-btn" class="btn-small" type="button">一覽模式</button>
+        <button id="overview-open-btn" class="btn-outline" type="button">一覽模式</button>
       </div>
 
       <div class="equip-grid" id="equip-grid">
@@ -269,38 +269,120 @@
     </section>
   </main>
 
-  <!-- Overview modal: full gear sheet -->
-  <div class="modal-overlay" id="overview-modal" style="display:none">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="overview-title">
-      <div class="modal-header">
-        <h3 id="overview-title">裝備一覽</h3>
-        <button class="modal-close" id="overview-close-btn" type="button" title="關閉">&times;</button>
+  <!-- Overview modal: full-screen gear sheet -->
+  <div class="ov-modal" id="overview-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="overview-title">
+    <div class="ov-modal-header">
+      <h2 id="overview-title">裝備一覽</h2>
+      <span class="hint" id="overview-job-hint"></span>
+      <button class="ov-modal-close" id="overview-close-btn" type="button" aria-label="關閉" title="關閉">&times;</button>
+    </div>
+
+    <div class="ov-modal-body">
+      <div class="ov-layout">
+        <!-- Equipment table -->
+        <section class="panel ov-table-panel">
+          <h2>裝備屬性與成本</h2>
+          <div class="ov-table-wrap">
+            <table class="ov-table" id="overview-table">
+              <thead>
+                <tr>
+                  <th class="ov-col-slot">部位</th>
+                  <th class="ov-col-stat" data-stat="str">STR</th>
+                  <th class="ov-col-stat" data-stat="dex">DEX</th>
+                  <th class="ov-col-stat" data-stat="int">INT</th>
+                  <th class="ov-col-stat" data-stat="luk">LUK</th>
+                  <th class="ov-col-stat">物攻</th>
+                  <th class="ov-col-note">備註</th>
+                  <th class="ov-col-price">價錢</th>
+                </tr>
+              </thead>
+              <tbody id="overview-body"></tbody>
+              <tfoot>
+                <tr class="ov-sum-row">
+                  <th scope="row">裝備總值</th>
+                  <td data-stat="str" data-out="equip-str">0</td>
+                  <td data-stat="dex" data-out="equip-dex">0</td>
+                  <td data-stat="int" data-out="equip-int">0</td>
+                  <td data-stat="luk" data-out="equip-luk">0</td>
+                  <td data-out="equip-watk">0</td>
+                  <td class="ov-sum-label">總造價</td>
+                  <td class="ov-sum-price" data-out="equip-price">0 萬</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+
+        <!-- Summary -->
+        <section class="panel ov-summary-panel">
+          <h2>能力值統計</h2>
+
+          <div class="swap-section">
+            <div class="swap-section-top">
+              <span class="swap-section-header">純能力值（不含裝備）</span>
+            </div>
+            <div class="swap-stat-inline">
+              <div class="swap-stat-cell" data-stat="str"><label>STR</label><input type="text" data-base="str" value="0" inputmode="numeric"></div>
+              <div class="swap-stat-cell" data-stat="dex"><label>DEX</label><input type="text" data-base="dex" value="0" inputmode="numeric"></div>
+              <div class="swap-stat-cell" data-stat="int"><label>INT</label><input type="text" data-base="int" value="0" inputmode="numeric"></div>
+              <div class="swap-stat-cell" data-stat="luk"><label>LUK</label><input type="text" data-base="luk" value="0" inputmode="numeric"></div>
+            </div>
+          </div>
+
+          <label class="checkbox-row" style="margin-top:12px">
+            <input type="checkbox" id="ov-mw-enabled">
+            <span>已套用楓葉祝福 Lv.</span>
+            <input type="number" id="ov-mw-level" value="30" min="1" max="30" class="inline-num">
+          </label>
+          <div class="info-box" id="ov-mw-info" style="margin-top:6px"></div>
+
+          <div class="ov-subtitle">補品 / 技能攻擊</div>
+          <div class="ov-buffs">
+            <label class="checkbox-row"><input type="checkbox" data-buff="snow"><span>雪花 +20</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-buff="inspire"><span>激勵 +8</span></label>
+          </div>
+
+          <hr>
+
+          <div class="stat-row">
+            <label class="stat-label str">力量 STR</label>
+            <span class="stat-total" data-out="total-str">0</span>
+            <span class="ov-breakdown" data-out="detail-str"></span>
+          </div>
+          <div class="stat-row">
+            <label class="stat-label dex">敏捷 DEX</label>
+            <span class="stat-total" data-out="total-dex">0</span>
+            <span class="ov-breakdown" data-out="detail-dex"></span>
+          </div>
+          <div class="stat-row">
+            <label class="stat-label int">智力 INT</label>
+            <span class="stat-total" data-out="total-int">0</span>
+            <span class="ov-breakdown" data-out="detail-int"></span>
+          </div>
+          <div class="stat-row">
+            <label class="stat-label luk">幸運 LUK</label>
+            <span class="stat-total" data-out="total-luk">0</span>
+            <span class="ov-breakdown" data-out="detail-luk"></span>
+          </div>
+
+          <div class="info-box" style="margin-top:12px;margin-bottom:0">
+            <div class="info-row">
+              <span class="info-label">總物攻 (WATK):</span>
+              <span class="info-value" data-out="total-watk">0</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">總造價:</span>
+              <span class="info-value" data-out="total-price">0 萬</span>
+            </div>
+          </div>
+        </section>
       </div>
-      <div class="modal-body">
-        <div class="overview-table-wrap">
-          <table class="overview-table" id="overview-table">
-            <thead>
-              <tr>
-                <th class="ov-col-slot">部位</th>
-                <th class="ov-col-stat" data-stat="str">力量<br><small>STR</small></th>
-                <th class="ov-col-stat" data-stat="dex">敏捷<br><small>DEX</small></th>
-                <th class="ov-col-stat" data-stat="int">智力<br><small>INT</small></th>
-                <th class="ov-col-stat" data-stat="luk">幸運<br><small>LUK</small></th>
-                <th class="ov-col-stat ov-col-atk">攻擊力<br><small>W.Att</small></th>
-                <th class="ov-col-note">備註</th>
-                <th class="ov-col-price">價錢<br><small>(萬)</small></th>
-              </tr>
-            </thead>
-            <tbody id="overview-body"></tbody>
-            <tfoot id="overview-foot"></tfoot>
-          </table>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <span class="overview-status" id="overview-status"></span>
-        <button id="overview-clear-btn" class="btn-secondary" type="button">清空</button>
-        <button id="overview-save-btn" class="btn-primary" type="button">儲存</button>
-      </div>
+    </div>
+
+    <div class="ov-modal-footer">
+      <span class="ov-status" id="overview-status"></span>
+      <button id="overview-clear-btn" class="btn-danger" type="button">清空裝備</button>
+      <button id="overview-save-btn" class="btn-primary" type="button">儲存</button>
     </div>
   </div>
 
@@ -309,7 +391,7 @@
   <script src="../common/nav.js"></script>
   <script src="../common/footer.js"></script>
   <script src="job.js"></script>
-  <script src="script.js"></script>
-  <script src="overview.js"></script>
+  <script src="script.js?v=20261217"></script>
+  <script src="overview.js?v=20261217"></script>
 </body>
 </html>

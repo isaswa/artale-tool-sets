@@ -28,6 +28,92 @@ const SLOTS = [
 
 const STAT_KEYS = ['str', 'dex', 'int', 'luk'];
 
+// === Worn gear store ===
+// Single source of truth for the gear the player is currently wearing.
+// Shared by the swap form's「目前裝備」and the 一覽模式 table (overview.js).
+const WORN_KEY = 'gear-cost-overview';
+// Slots tracked by the overview sheet (rings are not part of it)
+const WORN_SLOTS = ['hat', 'top', 'overall', 'bottom', 'shoe', 'glove', 'weapon', 'shield', 'cape',
+  'earring', 'eye', 'face', 'pendant', 'shoulder', 'belt', 'medal', 'blessing'];
+
+let worn = { rows: {}, buffs: { snow: false, inspire: false } };
+
+function toNonNegInt(v) {
+  const n = parseInt(v, 10);
+  return isNaN(n) || n < 0 ? 0 : n;
+}
+
+function normalizeWornRow(s) {
+  s = s || {};
+  const p = parseFloat(s.price);
+  return {
+    str: toNonNegInt(s.str), dex: toNonNegInt(s.dex), int: toNonNegInt(s.int), luk: toNonNegInt(s.luk),
+    watk: toNonNegInt(s.watk),
+    note: typeof s.note === 'string' ? s.note : '',
+    price: isNaN(p) || p < 0 ? 0 : p,
+    priceUnit: s.priceUnit === 'yi' ? 'yi' : 'wan',
+  };
+}
+
+function loadWorn() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(WORN_KEY) || 'null'); } catch (e) { saved = null; }
+  worn = { rows: {}, buffs: { snow: false, inspire: false } };
+  WORN_SLOTS.forEach(id => {
+    const s = saved && saved.rows && saved.rows[id];
+    if (s) {
+      worn.rows[id] = normalizeWornRow(s);
+    } else if (plans[id] && plans[id].cur) {
+      // Seed from an existing swap plan's「目前裝備」
+      worn.rows[id] = curToWornRow(plans[id].cur, null);
+    } else {
+      worn.rows[id] = normalizeWornRow(null);
+    }
+  });
+  if (saved && saved.buffs) {
+    worn.buffs.snow = !!saved.buffs.snow;
+    worn.buffs.inspire = !!saved.buffs.inspire;
+  }
+}
+
+function saveWorn() {
+  localStorage.setItem(WORN_KEY, JSON.stringify(worn));
+}
+
+function wornHasData(row) {
+  return !!row && (row.str || row.dex || row.int || row.luk || row.watk);
+}
+
+// Swap-form「目前裝備」 → worn row (keeps the row's note / price)
+function curToWornRow(cur, prevRow) {
+  const row = normalizeWornRow(prevRow);
+  STAT_KEYS.forEach(k => { row[k] = toNonNegInt(cur[k]); });
+  row.watk = toNonNegInt(cur.watk);
+  return row;
+}
+
+// Worn row → swap-form「目前裝備」 (keeps MATK, which the sheet doesn't track)
+function wornRowToCur(row, prevCur) {
+  const same = row.str > 0 && row.str === row.dex && row.dex === row.int && row.int === row.luk;
+  return {
+    allStat: same,
+    all: same ? row.str : 0,
+    str: row.str, dex: row.dex, int: row.int, luk: row.luk,
+    watk: row.watk,
+    matk: prevCur ? toNonNegInt(prevCur.matk) : 0,
+  };
+}
+
+// Called by overview.js after the sheet is saved: push worn values into swap plans
+function syncPlansFromWorn() {
+  WORN_SLOTS.forEach(id => {
+    if (plans[id] && plans[id].cur) {
+      plans[id].cur = wornRowToCur(worn.rows[id], plans[id].cur);
+    }
+  });
+  savePlans();
+}
+
 // === DOM refs ===
 let strBase, strExtra, strTotal, dexBase, dexExtra, dexTotal;
 let intBase, intExtra, intTotal, lukBase, lukExtra, lukTotal;
@@ -182,6 +268,7 @@ function init() {
   // Load saved state
   loadStats();
   loadPlans();
+  loadWorn();
 
   // Restore overall mode
   const savedStats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
@@ -606,6 +693,12 @@ function onSlotClick(slotId) {
     swapDeleteBtn.style.display = 'none';
   }
 
+  //「目前裝備」always reflects the worn gear shared with 一覽模式
+  const wornRow = worn.rows[slotId];
+  if (wornRow && (wornHasData(wornRow) || !plan)) {
+    loadCurToForm(wornRowToCur(wornRow, plan && plan.cur));
+  }
+
   updateSwapStatColors();
   swapForm.style.display = '';
   swapPlaceholder.style.display = 'none';
@@ -628,27 +721,33 @@ function resetForm() {
   swapCostUnit.value = 'wan';
 }
 
+function loadSideToForm(prefix, d) {
+  if (!d) { return; }
+  const isAll = d.allStat;
+  const checkEl = prefix === 'cur' ? curAllstatCheck : tgtAllstatCheck;
+  const statRow = prefix === 'cur' ? curStatRow : tgtStatRow;
+  const allRow = prefix === 'cur' ? curAllstatRow : tgtAllstatRow;
+
+  checkEl.checked = isAll;
+  statRow.style.display = isAll ? 'none' : '';
+  allRow.style.display = isAll ? '' : 'none';
+
+  if (isAll) {
+    swapInputs[prefix].all.value = d.all || 0;
+  } else {
+    STAT_KEYS.forEach(stat => { swapInputs[prefix][stat].value = d[stat] || 0; });
+  }
+  swapInputs[prefix].watk.value = d.watk || 0;
+  swapInputs[prefix].matk.value = d.matk || 0;
+}
+
+function loadCurToForm(cur) {
+  loadSideToForm('cur', cur);
+}
+
 function loadPlanToForm(plan) {
-  ['cur', 'tgt'].forEach(prefix => {
-    const d = plan[prefix];
-    if (!d) { return; }
-    const isAll = d.allStat;
-    const checkEl = prefix === 'cur' ? curAllstatCheck : tgtAllstatCheck;
-    const statRow = prefix === 'cur' ? curStatRow : tgtStatRow;
-    const allRow = prefix === 'cur' ? curAllstatRow : tgtAllstatRow;
-
-    checkEl.checked = isAll;
-    statRow.style.display = isAll ? 'none' : '';
-    allRow.style.display = isAll ? '' : 'none';
-
-    if (isAll) {
-      swapInputs[prefix].all.value = d.all || 0;
-    } else {
-      STAT_KEYS.forEach(stat => { swapInputs[prefix][stat].value = d[stat] || 0; });
-    }
-    swapInputs[prefix].watk.value = d.watk || 0;
-    swapInputs[prefix].matk.value = d.matk || 0;
-  });
+  loadSideToForm('cur', plan.cur);
+  loadSideToForm('tgt', plan.tgt);
   swapCost.value = plan.cost || 0;
   swapCostUnit.value = plan.costUnit || 'wan';
 }
@@ -674,13 +773,19 @@ function readFormData(prefix) {
 
 function onSwapConfirm() {
   if (!activeSlotId) return;
+  const cur = readFormData('cur');
   plans[activeSlotId] = {
-    cur: readFormData('cur'),
+    cur,
     tgt: readFormData('tgt'),
     cost: num(swapCost),
     costUnit: swapCostUnit.value
   };
   savePlans();
+  // Keep 一覽模式 in sync: this is what the player is wearing now
+  if (WORN_SLOTS.includes(activeSlotId)) {
+    worn.rows[activeSlotId] = curToWornRow(cur, worn.rows[activeSlotId]);
+    saveWorn();
+  }
   updateGridDots();
   updateRanking();
   swapDeleteBtn.style.display = '';
