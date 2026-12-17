@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="../common/theme.css">
   <link rel="stylesheet" href="../common/nav.css">
   <link rel="stylesheet" href="../common/footer.css">
-  <link rel="stylesheet" href="styles.css?v=20261217b">
+  <link rel="stylesheet" href="styles.css?v=20261217c">
   <script>
     (function() {
       var keys = ['theme', 'artale_theme', 'nshot-theme'];
@@ -238,17 +238,14 @@
 
       <hr>
 
-      <div class="form-group">
-        <label for="atk-max">攻擊力 (Attack Range): 乾淨表攻</label>
-        <div class="hint" style="margin-bottom:6px">請輸入最大攻擊力 (包含楓祝)，WATK 會自動推算</div>
-        <div class="range-inputs">
-          <input type="text" id="atk-max" value="2000" inputmode="numeric" placeholder="MAX">
-        </div>
+      <div class="form-group" style="margin-bottom:6px">
+        <label>攻擊力 (Attack Range): 乾淨表攻</label>
+        <div class="hint">由「一覽模式」的裝備物攻與角色數值計算（包含楓祝，不含補品）</div>
       </div>
 
       <div class="info-box">
         <div class="info-row">
-          <span class="info-label">推算物攻 (WATK):</span>
+          <span class="info-label">裝備物攻 (WATK):</span>
           <span class="info-value" id="watk-value">-</span>
         </div>
         <div class="info-row">
@@ -384,6 +381,14 @@
               <span class="info-value" data-out="total-watk">0</span>
             </div>
             <div class="info-row">
+              <span class="info-label">乾淨表攻 (不含補品):</span>
+              <span class="info-value" data-out="atk-clean">-</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">含補品表攻:</span>
+              <span class="info-value" data-out="atk-buffed">-</span>
+            </div>
+            <div class="info-row">
               <span class="info-label" data-out="total-price-label">總造價:</span>
               <span class="info-value" data-out="total-price">0 萬</span>
             </div>
@@ -422,7 +427,7 @@
   <script src="../common/nav.js"></script>
   <script src="../common/footer.js"></script>
   <script src="job.js"></script>
-  <script src="script.js?v=20261217b"></script>
-  <script src="overview.js?v=20261217b"></script>
+  <script src="script.js?v=20261217c"></script>
+  <script src="overview.js?v=20261217c"></script>
 </body>
 </html>

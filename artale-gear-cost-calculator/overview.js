@@ -219,15 +219,14 @@
     });
     const b = pick(before.total);
     const a = pick(after.total);
-    const denom = b.main * weapon.max_multiplier + b.sec;
-    if (denom <= 0) return null;
-    const watk = Math.round(num(atkMaxInput) * 100 / denom);
-    const dWatk = after.equip.watk - before.equip.watk;
-    // Delta uses the derived WATK (same model as the ranking); the shown base is the player's input
-    const delta = calcMaxAtk(a.main, a.sec, weapon.max_multiplier, watk + dWatk)
-      - calcMaxAtk(b.main, b.sec, weapon.max_multiplier, watk);
-    const atkBefore = num(atkMaxInput);
-    return { atkBefore, atkAfter: atkBefore + delta, delta };
+    const mult = weapon.max_multiplier;
+    const atkBefore = calcMaxAtk(b.main, b.sec, mult, before.equip.watk);
+    const atkAfter = calcMaxAtk(a.main, a.sec, mult, after.equip.watk);
+    return {
+      atkBefore, atkAfter, delta: atkAfter - atkBefore,
+      buffedBefore: calcMaxAtk(b.main, b.sec, mult, before.total.watk),
+      buffedAfter: calcMaxAtk(a.main, a.sec, mult, after.total.watk),
+    };
   }
 
   // ---------- rendering ----------
@@ -375,6 +374,10 @@
     setOut('total-watk', t.total.watk);
     setOut('total-price-label', '總造價:');
     setOut('total-price', formatPrice(t.equip.price));
+
+    const atk = calcAtkChange(t, t);
+    setOut('atk-clean', atk ? atk.atkBefore : '-');
+    setOut('atk-buffed', atk ? atk.buffedBefore : '-');
   }
 
   function updatePlanOutputs() {
@@ -392,6 +395,8 @@
     setOut('total-price', formatPrice(after.cost));
 
     const atk = calcAtkChange(before, after);
+    setOut('atk-clean', atk ? atk.atkAfter + ' (' + signed(atk.delta) + ')' : '-');
+    setOut('atk-buffed', atk ? atk.buffedAfter + ' (' + signed(atk.buffedAfter - atk.buffedBefore) + ')' : '-');
     const atkEl = document.getElementById('ov-plan-atk');
     const gainEl = document.getElementById('ov-plan-gain');
     document.getElementById('ov-plan-cost').textContent = formatPrice(after.cost);

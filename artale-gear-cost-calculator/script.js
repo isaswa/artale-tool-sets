@@ -168,7 +168,7 @@ function syncPlansFromWorn() {
 let strBase, strExtra, strTotal, dexBase, dexExtra, dexTotal;
 let intBase, intExtra, intTotal, lukBase, lukExtra, lukTotal;
 let mwEnabled, mwLevel, mwInfo;
-let atkMaxInput, watkValue, currentMaxAtk;
+let watkValue, currentMaxAtk;
 let jobSelect, weaponGroup, weaponSelect;
 let rankingArea;
 
@@ -259,7 +259,6 @@ function init() {
   mwEnabled = document.getElementById('mw-enabled');
   mwLevel = document.getElementById('mw-level');
   mwInfo = document.getElementById('mw-info');
-  atkMaxInput = document.getElementById('atk-max');
   watkValue = document.getElementById('watk-value');
   currentMaxAtk = document.getElementById('current-max-atk');
   jobSelect = document.getElementById('job-select');
@@ -351,23 +350,16 @@ function init() {
 
   // Stat inputs (right panel)
   const allStatInputs = [strBase, strExtra, dexBase, dexExtra, intBase, intExtra, lukBase, lukExtra];
-  const allInputs = [...allStatInputs, atkMaxInput];
-  allInputs.forEach(el => el.addEventListener('input', saveStats));
+  allStatInputs.forEach(el => el.addEventListener('input', saveStats));
   allStatInputs.forEach(el => {
     el.addEventListener('input', updateStatTotals);
     el.addEventListener('input', updateWATK);
     el.addEventListener('input', updateRanking);
   });
-  atkMaxInput.addEventListener('input', updateWATK);
-  atkMaxInput.addEventListener('input', updateRanking);
 
   allStatInputs.forEach(el => {
     el.addEventListener('input', () => validateStatInput(el, 999));
     el.addEventListener('blur', () => { clampStatOnBlur(el, 999); saveStats(); });
-  });
-  atkMaxInput.addEventListener('blur', () => {
-    atkMaxInput.value = Math.max(0, Math.floor(parseFloat(atkMaxInput.value) || 0));
-    saveStats();
   });
 
   // MW
@@ -685,15 +677,9 @@ function getStatValues(job) {
   return { main: mainVal, secondary: secVal };
 }
 
+// Clean WATK = worn gear + account skills (祝福 / 淬鍊), without 補品 buffs
 function deriveWATK() {
-  const job = getSelectedJob();
-  const weapon = getSelectedWeapon();
-  if (!job || !weapon) return 0;
-  const { main, secondary } = getStatValues(job);
-  const maxAtk = num(atkMaxInput);
-  const denom = main * weapon.max_multiplier + secondary;
-  if (denom <= 0) return 0;
-  return Math.round(maxAtk * 100 / denom);
+  return computeEquipTotals(worn.rows, isOverallMode).watk;
 }
 
 function updateWATK() {
@@ -705,8 +691,9 @@ function updateWATK() {
     return;
   }
   const watk = deriveWATK();
+  const { main, secondary } = getStatValues(job);
   watkValue.textContent = watk;
-  currentMaxAtk.textContent = num(atkMaxInput);
+  currentMaxAtk.textContent = calcMaxAtk(main, secondary, weapon.max_multiplier, watk);
 }
 
 function calcMaxAtk(mainStat, secStat, weaponMult, watk) {
@@ -990,7 +977,7 @@ function updateRanking() {
       deltaSec = delta[job.secondary_stat.toLowerCase()] || 0;
     }
 
-    const deltaWatk = (slotMeta && slotMeta.hasWatk) ? ((tgt.watk || 0) - (cur.watk || 0)) : 0;
+    const deltaWatk = (tgt.watk || 0) - (cur.watk || 0);
 
     let newMain = main + deltaMain;
     let newSec = secondary + deltaSec;
@@ -1127,7 +1114,6 @@ function saveStats() {
     lukBase: num(lukBase), lukExtra: num(lukExtra),
     mwEnabled: mwEnabled.checked,
     mwLevel: parseInt(mwLevel.value) || 30,
-    atkMax: num(atkMaxInput),
     overallMode: isOverallMode,
     lockSec: lockSecCheck.checked,
     lockSecVal: num(lockSecValue),
@@ -1149,7 +1135,6 @@ function loadStats() {
   if (saved.lukExtra !== undefined) lukExtra.value = saved.lukExtra;
   if (saved.mwEnabled !== undefined) mwEnabled.checked = saved.mwEnabled;
   if (saved.mwLevel !== undefined) mwLevel.value = saved.mwLevel;
-  if (saved.atkMax !== undefined) atkMaxInput.value = saved.atkMax;
   if (saved.lockSec !== undefined) lockSecCheck.checked = saved.lockSec;
   if (saved.lockSecVal !== undefined) lockSecValue.value = saved.lockSecVal;
   if (saved.lockSecStat !== undefined) lockSecStat.value = saved.lockSecStat;
